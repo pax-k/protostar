@@ -367,7 +367,11 @@ export default function Home() {
         </div>
       )}
       
-      <GestureController enabled={webcamEnabled} nodes={data.nodes} />
+      <GestureController
+        enabled={webcamEnabled}
+        nodes={data.nodes}
+        onNodeSelect={handleNodeClick}
+      />
       <AnamController
         enabled={avatarEnabled}
         context={selectedNode || data}

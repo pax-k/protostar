@@ -50,7 +50,7 @@ export async function processNewsWithAI(text: string): Promise<ProcessedNews> {
   try {
     const completion = await openai.chat.completions.create({
       messages: [{ role: "system", content: "You are a helpful knowledge graph extractor." }, { role: "user", content: prompt }],
-      model: "gpt-4o",
+      model: "gpt-4.1",
       response_format: { type: "json_object" },
     });
 

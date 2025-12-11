@@ -2,20 +2,31 @@ import { useEffect, useRef, useState } from 'react';
 import Webcam from 'react-webcam';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 
+interface GraphNode {
+  id: string;
+  name: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  [key: string]: unknown;
+}
+
 interface GestureControllerProps {
   enabled?: boolean;
-  nodes?: any[];
+  nodes?: GraphNode[];
+  onNodeSelect?: (node: GraphNode) => void;
 }
 
 type GestureMode = 'NONE' | 'SWIM' | 'ORBIT' | 'ZOOM' | 'SINGLE' | 'POINT' | 'FIST';
 
-export function GestureController({ enabled = true, nodes = [] }: GestureControllerProps) {
+export function GestureController({ enabled = true, nodes = [], onNodeSelect }: GestureControllerProps) {
   const webcamRef = useRef<Webcam>(null);
   const [handLandmarker, setHandLandmarker] = useState<HandLandmarker | null>(null);
   const requestRef = useRef<number | null>(null);
   const [gestureMode, setGestureMode] = useState<GestureMode>('NONE');
   const [handsDetected, setHandsDetected] = useState(0);
-  const [selectedNodeIndex, setSelectedNodeIndex] = useState(0);
+  const selectedNodeIndexRef = useRef(0);
+  const [displayNodeIndex, setDisplayNodeIndex] = useState(0);
 
   // Delta tracking for both hands
   const prevLeftRef = useRef<{ x: number; y: number; z: number } | null>(null);
@@ -23,8 +34,9 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
   const prevSpreadRef = useRef<number | null>(null);
   const prevCenterRef = useRef<{ x: number; y: number } | null>(null);
   const lastFistTimeRef = useRef<number>(0);
+  const consecutiveFistFramesRef = useRef<number>(0);
 
-  // Helper: Detect if finger is extended
+  // Helper: Detect if finger is extended (stricter threshold)
   const isFingerExtended = (hand: any, fingerTip: number, fingerPip: number) => {
     const tip = hand[fingerTip];
     const pip = hand[fingerPip];
@@ -33,17 +45,35 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
     // Finger is extended if tip is farther from wrist than pip
     const tipDist = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
     const pipDist = Math.hypot(pip.x - wrist.x, pip.y - wrist.y);
-    return tipDist > pipDist * 1.1;
+    return tipDist > pipDist * 1.15; // Stricter: 15% difference required
   };
 
-  // Helper: Detect fist (all fingers closed)
+  // Helper: Check if thumb is tucked (for fist)
+  const isThumbTucked = (hand: any) => {
+    const thumbTip = hand[4];
+    const thumbBase = hand[2];
+    const indexBase = hand[5];
+    const palmBase = hand[0];
+
+    // Thumb should be close to palm/index base when tucked
+    const thumbToIndex = Math.hypot(thumbTip.x - indexBase.x, thumbTip.y - indexBase.y);
+    const thumbToPalm = Math.hypot(thumbTip.x - palmBase.x, thumbTip.y - palmBase.y);
+    const thumbExtent = Math.hypot(thumbTip.x - thumbBase.x, thumbTip.y - thumbBase.y);
+
+    // Thumb is tucked if it's close to palm or index, and not extended far from base
+    return (thumbToIndex < 0.15 || thumbToPalm < 0.15) && thumbExtent < 0.12;
+  };
+
+  // Helper: Detect fist (all fingers AND thumb closed)
   const isFist = (hand: any) => {
     const indexExtended = isFingerExtended(hand, 8, 6);
     const middleExtended = isFingerExtended(hand, 12, 10);
     const ringExtended = isFingerExtended(hand, 16, 14);
     const pinkyExtended = isFingerExtended(hand, 20, 18);
+    const thumbTucked = isThumbTucked(hand);
 
-    return !indexExtended && !middleExtended && !ringExtended && !pinkyExtended;
+    // All fingers must be closed AND thumb must be tucked
+    return !indexExtended && !middleExtended && !ringExtended && !pinkyExtended && thumbTucked;
   };
 
   useEffect(() => {
@@ -75,6 +105,7 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
       handLandmarker
     ) {
       const video = webcamRef.current.video;
+      // eslint-disable-next-line react-hooks/purity
       const startTimeMs = performance.now();
       const results = handLandmarker.detectForVideo(video, startTimeMs);
 
@@ -166,19 +197,31 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
         const palmBase = hand[9];
 
         // Check for FIST gesture - jump to next node
-        if (isFist(hand)) {
-          const now = performance.now();
-          if (now - lastFistTimeRef.current > 600 && nodes.length > 0) {
-            // Jump to next node
-            const nextIndex = (selectedNodeIndex + 1) % nodes.length;
-            setSelectedNodeIndex(nextIndex);
+        const fistDetected = isFist(hand);
+
+        if (fistDetected) {
+          consecutiveFistFramesRef.current += 1;
+
+          // Require fist to be held for at least 3 consecutive frames (stability check)
+          if (consecutiveFistFramesRef.current >= 3) {
+            // eslint-disable-next-line react-hooks/purity
+            const now = performance.now();
+            if (now - lastFistTimeRef.current > 800 && nodes.length > 0) { // Increased cooldown to 800ms
+            // Jump to next node using ref (avoids closure issues)
+            const nextIndex = (selectedNodeIndexRef.current + 1) % nodes.length;
+            selectedNodeIndexRef.current = nextIndex;
+            setDisplayNodeIndex(nextIndex);
 
             const targetNode = nodes[nextIndex];
             console.log('[Gesture] Fist detected, jumping to node:', targetNode?.name, {
               index: nextIndex,
+              currentRef: selectedNodeIndexRef.current,
               position: { x: targetNode?.x, y: targetNode?.y, z: targetNode?.z },
               hasPosition: targetNode?.x !== undefined && targetNode?.y !== undefined && targetNode?.z !== undefined
             });
+
+            // Update cooldown BEFORE position check (prevents getting stuck)
+            lastFistTimeRef.current = now;
 
             // Check that ALL coordinates are defined (not just x)
             if (targetNode &&
@@ -188,21 +231,27 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
               window.dispatchEvent(new CustomEvent('focusNode', {
                 detail: { x: targetNode.x, y: targetNode.y, z: targetNode.z }
               }));
-              lastFistTimeRef.current = now;
+
+              // Notify parent component to update selected node
+              onNodeSelect?.(targetNode);
+
               console.log('[Gesture] Dispatched focusNode event');
             } else {
-              console.warn('[Gesture] Node missing position data:', {
+              console.warn('[Gesture] Node missing position data, but cooldown updated:', {
                 name: targetNode?.name,
                 x: targetNode?.x,
                 y: targetNode?.y,
                 z: targetNode?.z
               });
             }
+            }
           }
           setGestureMode('FIST');
-
-        // Default - orbit mode
         } else {
+          // Reset consecutive frames counter when fist is not detected
+          consecutiveFistFramesRef.current = 0;
+
+          // Default - orbit mode
           if (prevCenterRef.current) {
             const deltaX = palmBase.x - prevCenterRef.current.x;
             const deltaY = palmBase.y - prevCenterRef.current.y;
@@ -228,6 +277,7 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
         prevSpreadRef.current = null;
         prevLeftRef.current = null;
         prevRightRef.current = null;
+        consecutiveFistFramesRef.current = 0;
       }
     }
     requestRef.current = requestAnimationFrame(detect);
@@ -254,7 +304,7 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
     'FIST': 'text-red-400'
   };
 
-  const selectedNode = nodes[selectedNodeIndex];
+  const selectedNode = nodes[displayNodeIndex];
 
   return (
     <div className="fixed bottom-4 right-4 w-64 border-2 border-green-500/30 rounded-lg overflow-hidden z-50 bg-black/90">
@@ -290,7 +340,7 @@ export function GestureController({ enabled = true, nodes = [] }: GestureControl
         </div>
         {selectedNode && nodes.length > 0 && (
           <div className="text-cyan-400 text-[10px] mt-1 truncate">
-            → {selectedNode.name} ({selectedNodeIndex + 1}/{nodes.length})
+            → {selectedNode.name} ({displayNodeIndex + 1}/{nodes.length})
           </div>
         )}
         <div className="text-green-500/50 text-[10px] mt-1 space-y-0.5">

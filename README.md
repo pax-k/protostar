@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Protostar - 3D Semantic Knowledge Graph Explorer
 
-## Getting Started
+Protostar is an interactive 3D knowledge graph visualization platform that transforms web search results into a living, breathing network of connected information.
 
-First, run the development server:
+## What It Does
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Search for any topic, and Protostar:
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Searches the web using Exa's neural search API
+- Extracts knowledge using GPT-4 to identify entities and relationships
+- Builds a 3D graph where nodes are entities (people, places, companies, events, concepts) and edges show how they're connected
+- Visualizes everything in an immersive Matrix-style 3D environment with force-directed physics
+- Lets you explore by zooming, rotating, and clicking nodes to see details
+- Grows organically - each new search adds to the graph, building a comprehensive knowledge network
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## The Magic: AI Avatar Interface
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Protostar includes an AI avatar you can talk to. It has full knowledge of the entire graph and can:
 
-## Learn More
+- Answer questions by synthesizing information from multiple connected entities
+- Search the web for new information when needed
+- Explain relationships and connections conversationally
+- Help you discover insights hidden in the data
 
-To learn more about Next.js, take a look at the following resources:
+## Technical Highlights
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **3D Force Physics**: Custom D3.js force simulation with spatial containment
+- **Real-time Graph Merging**: Deduplicates entities and intelligently merges new data
+- **Semantic Search**: Exa API for high-quality web results
+- **LLM-Powered Extraction**: GPT-4 converts unstructured text → structured knowledge graph
+- **Voice Interface**: Anam AI for natural conversation with the graph
+- **Gesture Control**: Optional webcam-based 3D navigation
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Built With
 
-## Deploy on Vercel
+Next.js · Three.js · React Three Fiber · D3 · OpenAI · Exa · Anam AI · TypeScript
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Protostar turns the internet into an explorable 3D knowledge universe. 🌌
